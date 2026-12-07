@@ -18,9 +18,11 @@ from pathlib import Path
 import typer
 
 from unalloc import __version__
+from unalloc.core import policy as policies
 from unalloc.core.attribute import AttributionReport, attribute, unallocated_rows
 from unalloc.core.models import CostRow, Invoice
-from unalloc.core.normalize import DEFAULT_ALIASES, dimensions
+from unalloc.core.normalize import dimensions
+from unalloc.core.policy import Applied, Policy, PolicyError
 from unalloc.core.provenance import (
     FAILED,
     LOADED,
@@ -116,12 +118,39 @@ def _window(days: int) -> tuple[datetime, datetime]:
     return end - timedelta(days=days), end
 
 
+def _policy(config: Path | None, alias: list[str]) -> Policy:
+    """The config file, then `--alias` flags on top of it."""
+    try:
+        return policies.load(config).with_aliases(policies.parse_alias_flags(alias))
+    except PolicyError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+
+def _adapter(
+    name: str,
+    policy: Policy,
+    dimension: str,
+    fallback: list[str] | tuple[str, ...],
+    *,
+    base_url: str | None = None,
+    token: str | None = None,
+):
+    kwargs: dict[str, object] = {"base_url": base_url, "token": token, "aliases": policy.aliases}
+    if name == "opencost":
+        kwargs["aggregate"] = policies.opencost_aggregate(dimension, fallback, policy)
+        kwargs["idle_by_node"] = policy.idle is not None
+    return REGISTRY[name](**kwargs)
+
+
 def _load(
     sources: list[str],
     *,
     fixtures: bool,
     days: int,
     fixture_dir: Path,
+    policy: Policy | None = None,
+    dimension: str = "team",
+    fallback: list[str] | tuple[str, ...] = (),
 ) -> tuple[list[CostRow], list[SourceInput], dict[str, bytes]]:
     """Load every requested source, recording what each one contributed.
 
@@ -129,6 +158,7 @@ def _load(
     ones that failed or had no input), and the exact payload bytes that were
     parsed, keyed by source, so a caller can retain them for a later replay.
     """
+    policy = policy or Policy()
     start, end = _window(days)
     rows: list[CostRow] = []
     inputs: list[SourceInput] = []
@@ -138,7 +168,11 @@ def _load(
             raise typer.BadParameter(
                 f"unknown source '{name}'. Known: {', '.join(sorted(REGISTRY))}"
             )
-        adapter = REGISTRY[name](
+        adapter = _adapter(
+            name,
+            policy,
+            dimension,
+            fallback,
             base_url=os.environ.get(ENV_URL.get(name, "")) or None,
             token=os.environ.get(ENV_TOKEN.get(name, "")) or None,
         )
@@ -169,9 +203,23 @@ def _load(
     return rows, inputs, payloads
 
 
-def _result(result: AttributionReport) -> dict[str, object]:
-    """The report body. Its canonical digest is what a replay must match."""
+def _apply(rows: list[CostRow], policy: Policy, dimension: str) -> Applied:
+    applied = policies.apply(rows, policy, dimension)
+    for split in applied.splits:
+        if split.skipped:
+            typer.secho(f"split '{split.rule}': {split.skipped}", fg="yellow", err=True)
+    return applied
+
+
+def _result(result: AttributionReport, applied: Applied | None = None) -> dict[str, object]:
+    """The report body. Its canonical digest is what a replay must match.
+
+    `policies` is present only when a split or idle rule ran, so a report
+    without one keeps the exact body (and digest) earlier versions wrote.
+    """
+    moved = applied.summary() if applied else {}
     return {
+        **({"policies": moved} if moved else {}),
         "dimension": result.dimension,
         "total_usd": result.total_usd,
         "unallocated_usd": result.unallocated_usd,
@@ -217,6 +265,21 @@ FallbackOpt = typer.Option(
     "unallocated. Keep this short and defensible.",
 )
 JsonOpt = typer.Option(False, "--json", help="Emit JSON instead of tables.")
+ConfigOpt = typer.Option(
+    None,
+    "--config",
+    "-c",
+    envvar="UNALLOC_CONFIG",
+    help="TOML policy file: label [aliases], [[split]] rules for shared "
+    "deployments, an [idle] node-pool owner map, and the OpenCost aggregate.",
+)
+AliasOpt = typer.Option(
+    [],
+    "--alias",
+    "-a",
+    help="Treat a raw label key as a canonical one, as KEY=CANONICAL, e.g. "
+    "tenant=team. Repeat the flag; overrides the config file.",
+)
 FixtureDirOpt = typer.Option(FIXTURE_DIR, "--fixture-dir", help="Where fixtures live.")
 
 
@@ -228,6 +291,8 @@ def report(
     days: int = DaysOpt,
     fixtures: bool = FixturesOpt,
     fixture_dir: Path = FixtureDirOpt,
+    config: Path | None = ConfigOpt,
+    alias: list[str] = AliasOpt,
     top: int = typer.Option(20, "--top", help="Rows to show."),
     as_json: bool = JsonOpt,
     budget: float | None = typer.Option(
@@ -244,8 +309,15 @@ def report(
     ),
 ) -> None:
     """Attribute joined spend and report the unallocated share."""
+    policy = _policy(config, alias)
     rows, inputs, payloads = _load(
-        source, fixtures=fixtures, days=days, fixture_dir=fixture_dir
+        source,
+        fixtures=fixtures,
+        days=days,
+        fixture_dir=fixture_dir,
+        policy=policy,
+        dimension=dimension,
+        fallback=fallback,
     )
     if not rows:
         typer.secho("No cost rows loaded. Try --fixtures.", fg="yellow")
@@ -256,9 +328,10 @@ def report(
         for name, data in payloads.items():
             (keep_inputs / FIXTURE_FILES[name]).write_bytes(data)
 
-    result = attribute(rows, dimension, fallback_dimensions=tuple(fallback))
+    applied = _apply(rows, policy, dimension)
+    result = attribute(applied.rows, dimension, fallback_dimensions=tuple(fallback))
     if as_json:
-        body = _result(result)
+        body = _result(result, applied)
         start, end = _window(days)
         body["provenance"] = {
             "unalloc_version": __version__,
@@ -266,13 +339,15 @@ def report(
             "mode": "fixtures" if fixtures else "live",
             # Fixtures carry their own dates; --days does not filter them.
             "window": None if fixtures else {"start": start, "end": end},
-            "aliases_sha256": digest(canonical(DEFAULT_ALIASES)),
+            "aliases_sha256": digest(canonical(policy.alias_table)),
+            **({"policy": policy.to_dict()} if policy.to_dict() else {}),
             "inputs": inputs,
-            "result_sha256": digest(canonical(_result(result))),
+            "result_sha256": digest(canonical(_result(result, applied))),
         }
         typer.echo(render.to_json(body))
     else:
         render.render_report(result, top=top)
+        render.render_policies(applied.summary(), dimension)
     _warn_partial(inputs)
 
     if budget is not None and result.unallocated_pct > Decimal(str(budget)):
@@ -292,13 +367,24 @@ def labels(
     days: int = DaysOpt,
     fixtures: bool = FixturesOpt,
     fixture_dir: Path = FixtureDirOpt,
+    config: Path | None = ConfigOpt,
+    alias: list[str] = AliasOpt,
     limit: int = typer.Option(20, "--limit", help="Rows in the backlog."),
     available: bool = typer.Option(
         False, "--available", help="List label keys present in the data instead."
     ),
 ) -> None:
     """Show the labeling backlog: unattributed cost objects, priciest first."""
-    rows, inputs, _ = _load(source, fixtures=fixtures, days=days, fixture_dir=fixture_dir)
+    policy = _policy(config, alias)
+    rows, inputs, _ = _load(
+        source,
+        fixtures=fixtures,
+        days=days,
+        fixture_dir=fixture_dir,
+        policy=policy,
+        dimension=dimension,
+        fallback=fallback,
+    )
     _warn_partial(inputs)
     if not rows:
         # Without this, an unreachable source reads as "Nothing unallocated".
@@ -309,7 +395,10 @@ def labels(
             typer.echo(f"{count:>6}  {key}")
         return
     backlog = unallocated_rows(
-        rows, dimension, fallback_dimensions=tuple(fallback), limit=limit
+        _apply(rows, policy, dimension).rows,
+        dimension,
+        fallback_dimensions=tuple(fallback),
+        limit=limit,
     )
     render.render_unallocated(backlog, dimension)
 
@@ -320,6 +409,8 @@ def reconcile_cmd(
     days: int = DaysOpt,
     fixtures: bool = FixturesOpt,
     fixture_dir: Path = FixtureDirOpt,
+    config: Path | None = ConfigOpt,
+    alias: list[str] = AliasOpt,
     invoice: list[str] = typer.Option(
         [],
         "--invoice",
@@ -335,7 +426,15 @@ def reconcile_cmd(
     ),
 ) -> None:
     """Check the ledger against what each provider actually billed."""
-    rows, inputs, _ = _load(source, fixtures=fixtures, days=days, fixture_dir=fixture_dir)
+    # Policies move dollars between owners, never between sources, so the
+    # per-source totals reconciled here do not depend on them.
+    rows, inputs, _ = _load(
+        source,
+        fixtures=fixtures,
+        days=days,
+        fixture_dir=fixture_dir,
+        policy=_policy(config, alias),
+    )
     _warn_partial(inputs)
     start, end = _window(days)
 
@@ -395,6 +494,14 @@ def verify(
             typer.secho(f"not conserved: {line}", fg="red")
         raise typer.Exit(code=5)
 
+    try:
+        policy = policies.from_dict(prov.get("policy") or {})
+    except PolicyError as exc:
+        typer.secho(f"recorded policy cannot be read: {exc}", fg="red", err=True)
+        raise typer.Exit(code=1) from exc
+    dimension = recorded["dimension"]
+    fallback = tuple(recorded["fallback_dimensions"])
+
     problems: list[str] = []
     rows: list[CostRow] = []
     for item in prov["inputs"]:
@@ -413,7 +520,7 @@ def verify(
                 f"{name}: input changed (recorded {item['sha256'][:19]}, found {found[:19]})"
             )
             continue
-        rows.extend(REGISTRY[name]().parse(json.loads(data)))
+        rows.extend(_adapter(name, policy, dimension, fallback).parse(json.loads(data)))
 
     if problems:
         for line in problems:
@@ -421,12 +528,9 @@ def verify(
         typer.secho("cannot reconstruct: the recorded inputs are not all available", fg="red")
         raise typer.Exit(code=3)
 
-    rebuilt = attribute(
-        rows,
-        recorded["dimension"],
-        fallback_dimensions=tuple(recorded["fallback_dimensions"]),
-    )
-    found = digest(canonical(_result(rebuilt)))
+    applied = policies.apply(rows, policy, dimension)
+    rebuilt = attribute(applied.rows, dimension, fallback_dimensions=fallback)
+    found = digest(canonical(_result(rebuilt, applied)))
     if found == prov["result_sha256"]:
         typer.secho(
             f"reproduced: {rebuilt.unallocated_pct}% unallocated of "
@@ -442,7 +546,7 @@ def verify(
     )
     if prov["unalloc_version"] != __version__:
         typer.echo(f"  unalloc version: recorded {prov['unalloc_version']}, running {__version__}")
-    aliases = digest(canonical(DEFAULT_ALIASES))
+    aliases = digest(canonical(policy.alias_table))
     if prov["aliases_sha256"] != aliases:
         typer.echo("  label alias table changed since the original run")
     raise typer.Exit(code=4)

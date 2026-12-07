@@ -5,6 +5,10 @@ map of allocation name -> allocation object. Since 1.121.0 OpenCost also
 exposes per-model inference costs for vLLM/llm-d deployments; those arrive
 through the same allocation shape, so they land in the ledger for free and get
 tagged with `unalloc_layer=inference` where detectable.
+
+OpenCost only returns the labels it aggregated on, so the `aggregate` query
+parameter is chosen by the caller from the attribution dimension (see
+`unalloc.core.policy.opencost_aggregate`) rather than fixed here.
 """
 
 from __future__ import annotations
@@ -17,21 +21,35 @@ from unalloc.core.models import CostRow
 from unalloc.core.normalize import normalize_labels
 from unalloc.sources.base import Source, money, parse_ts
 
+DEFAULT_AGGREGATE = "namespace,controller,label:team"
+
 
 class OpenCostSource(Source):
     name = "opencost"
 
+    def __init__(
+        self,
+        *,
+        aggregate: str | None = None,
+        idle_by_node: bool = False,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.aggregate = aggregate or DEFAULT_AGGREGATE
+        self.idle_by_node = idle_by_node
+
     def fetch_payload(self, start: datetime, end: datetime) -> Any:
-        payload = self._get(
-            "/allocation",
-            params={
-                "window": f"{start.date().isoformat()},{end.date().isoformat()}",
-                "aggregate": "namespace,controller,label:team",
-                "accumulate": "true",
-                "includeIdle": "true",
-            },
-        )
-        return payload
+        params = {
+            "window": f"{start.date().isoformat()},{end.date().isoformat()}",
+            "aggregate": self.aggregate,
+            "accumulate": "true",
+            "includeIdle": "true",
+        }
+        if self.idle_by_node:
+            # One idle row per node instead of per cluster, so idle capacity
+            # can be traced to the node pool that holds it.
+            params["idleByNode"] = "true"
+        return self._get("/allocation", params=params)
 
     def parse(self, payload: Any) -> list[CostRow]:
         rows: list[CostRow] = []
@@ -49,6 +67,10 @@ class OpenCostSource(Source):
         # Labels are the owner contract; an annotation with the same key must
         # not silently override one.
         for key, value in (props.get("annotations") or {}).items():
+            raw_labels.setdefault(key, value)
+        # Node labels (where OpenCost exports them) name the node pool an idle
+        # row sits on. They never override a workload label.
+        for key, value in (props.get("nodeLabels") or {}).items():
             raw_labels.setdefault(key, value)
         # Structural identity is a legitimate fallback dimension, so promote it
         # into labels rather than hiding it in meta.

@@ -26,7 +26,8 @@ _STRIP_PREFIXES = (
 )
 
 # Default alias table: many spellings of the same business dimension.
-# Extend this per-org via `aliases` in config rather than editing code.
+# Extend this per-org with `--alias KEY=CANONICAL` or an `[aliases]` table in
+# a `--config` file rather than editing code.
 DEFAULT_ALIASES: dict[str, str] = {
     "costcenter": "cost_center",
     "cost_centre": "cost_center",
@@ -78,6 +79,18 @@ def canonical_key(key: str) -> str:
     return key
 
 
+def alias_key(raw: str) -> str:
+    """The form a user-supplied alias key is stored in.
+
+    A path-style key (`vcluster.loft.sh/namespace`) is kept whole, lowercased,
+    because canonicalizing it to its last segment would collide with the
+    `namespace` every row already has. Anything else is canonicalized like a
+    label key, so `--alias Tenant=team` matches `label_tenant` too.
+    """
+    raw = raw.strip()
+    return raw.lower() if "/" in raw else canonical_key(raw)
+
+
 def _precedence(raw_key: str, canon: str, aliased: bool) -> tuple[int, str]:
     """Rank competing raw keys that land on the same canonical key.
 
@@ -123,7 +136,9 @@ def normalize_labels(
         shaped = canonical_key(str(key))
         if not shaped:
             continue
-        canon = table.get(shaped, shaped)
+        full = str(key).strip().lower()
+        # A path-style alias names the whole raw key; see `alias_key`.
+        canon = table[full] if "/" in full and full in table else table.get(shaped, shaped)
         rank = _precedence(str(key), canon, aliased=canon != shaped)
         if canon not in best or rank < best[canon][0]:
             best[canon] = (rank, text)

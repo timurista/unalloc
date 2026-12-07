@@ -1,0 +1,24 @@
+# Allocation policy for the shared-GPU example. Run from the repository root:
+#
+#   unalloc report --fixtures --fixture-dir examples/gpu_shared \
+#     -s opencost -s litellm --config examples/gpu_shared/unalloc.toml
+
+# Raw label keys that mean the same owner dimension. A path-style key such as
+# "vcluster.loft.sh/namespace" is matched whole.
+[aliases]
+tenant = "team"
+
+# One vLLM deployment serves several teams. Divide its OpenCost row by each
+# team's tokens on that model in LiteLLM. Usage with no team stays unallocated.
+[[split]]
+name = "shared-vllm-llama-70b"
+match = { namespace = "inference", controller = "vllm-llama-70b" }
+by = "tokens"                                  # or "requests", "spend"
+usage = { model = "hosted_vllm/llama-3.3-70b" }
+
+# Idle capacity on a warm GPU pool belongs to the team that holds the floor.
+# Live runs ask OpenCost for idle per node (idleByNode=true); the pool label is
+# read from the idle row's node labels. Pools not listed stay unallocated.
+[idle]
+pool_label = "karpenter.sh/nodepool"
+owners = { gpu-warm-search = "search", gpu-warm-research = "research" }

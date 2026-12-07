@@ -25,6 +25,8 @@ jobs:
         run: pytest
       - name: Smoke test the CLI against fixtures
         run: unalloc report --fixtures --dimension team
+      - name: Smoke test the shared-GPU policy example
+        run: unalloc report --fixtures --fixture-dir examples/gpu_shared -s opencost -s litellm --config examples/gpu_shared/unalloc.toml
       - name: Verify the built wheel ships its fixtures
         run: make check-wheel
 

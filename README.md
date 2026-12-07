@@ -144,6 +144,12 @@ unalloc labels -D team --fallback namespace
 # Does the ledger tie out to the invoice?
 unalloc reconcile --invoice openai=4031.36 --invoice anthropic=8737.03
 
+# Your clusters call the owner "tenant"? Map it without editing code
+unalloc report -D team --alias tenant=team
+
+# Shared vLLM split by LiteLLM tokens, warm GPU pool idle to its owner
+unalloc report -D team --config unalloc.toml
+
 # Pipe it into something else
 unalloc report --json | jq '.unallocated_pct, .fallback_usd'
 ```
@@ -158,6 +164,7 @@ Configure sources by environment variable:
 | `OPENAI_ADMIN_KEY` | OpenAI org admin key (costs endpoint) |
 | `ANTHROPIC_ADMIN_KEY` | Anthropic org admin key (cost report endpoint, sent as `x-api-key`) |
 | `UNALLOC_OPENAI_URL`, `UNALLOC_ANTHROPIC_URL` | Optional overrides for the public API roots, e.g. a proxy |
+| `UNALLOC_CONFIG` | Optional policy file, same as `--config` |
 
 Restrict the run with `--source` to avoid double counting: if LiteLLM covers all provider traffic and OpenCost excludes overlapping provider charges, use `--source opencost --source litellm` and skip the direct provider adapters. Confirm coverage and overlap for your setup. The [end-to-end case study](#case-studies-and-paper) demonstrates the resulting double count with synthetic billing and invoices; it does not measure customer savings.
 
@@ -198,6 +205,75 @@ A digest proves byte identity, not correctness. It cannot tell you a meter was
 accurate or a rule was fair, and it can only rebuild a result when the bytes
 it names were kept. Retained payloads contain your billing data; store them
 like the invoices they came from.
+
+## Shared GPUs, idle pools and custom owner labels
+
+On a GPU cluster the biggest numbers are often the hardest to own. One vLLM
+deployment serves several teams but shows up as one OpenCost row with one owner
+or none. KEDA keeps a warm floor of GPU nodes for one team, and that capacity
+lands in `__idle__` with only a cluster label. A `--config` TOML file states
+how to assign those costs, without editing code:
+
+```toml
+[aliases]                     # raw label key -> canonical key
+tenant = "team"
+"vcluster.loft.sh/namespace" = "team"   # path-style keys match whole
+
+[[split]]                     # one shared deployment, divided by usage
+name = "shared-vllm-llama-70b"
+match = { namespace = "inference", controller = "vllm-llama-70b" }
+by = "tokens"                 # or "requests", "spend"
+usage = { model = "hosted_vllm/llama-3.3-70b" }   # filter on LiteLLM rows
+
+[idle]                        # idle capacity, owned by node pool
+pool_label = "karpenter.sh/nodepool"
+owners = { gpu-warm-search = "search", gpu-warm-research = "research" }
+
+[opencost]                    # optional: override the query grouping verbatim
+# aggregate = "namespace,controller,label:team,label:tenant"
+```
+
+- **Aliases** work like the built-in table (`team_id`, `owner`, `squad` →
+  `team`). `--alias KEY=CANONICAL` adds one from the command line and overrides
+  the file. An explicit `team` label still wins over an aliased one.
+- **Split** divides each matching OpenCost row by the attribution dimension
+  of the LiteLLM rows in the same window: tokens, request count, or LiteLLM
+  spend. The shares add up to exactly the original row. Usage with no
+  owner stays unallocated rather than being spread across the teams that are
+  labelled, and a rule with no matching usage leaves the row as it was and
+  says why.
+- **Idle** gives an idle row to the owner of its node pool. For live runs,
+  unalloc then asks OpenCost for idle per node (`idleByNode=true`) and reads the
+  pool label from the row's labels or `nodeLabels`. Idle rows on pools that
+  aren't listed, or with no pool label, stay unallocated and are reported
+  separately. Whether an idle row carries node labels depends on your OpenCost
+  version and configuration, so check `unalloc labels --available` first.
+- **OpenCost grouping** follows `-D` and `--fallback`. OpenCost returns only the
+  labels it aggregated on, so the query is now built from the dimension, its
+  fallbacks, any raw keys aliased onto them and the labels split rules match
+  on. Before 0.4.0 it was always `namespace,controller,label:team`, and that
+  is still the result for `-D team` with no policy. The query uses the
+  Prometheus label name, so a Kubernetes label `costCenter` has to be named in
+  `[opencost] aggregate` explicitly.
+
+Every report that uses a policy says what it moved: a line per split and idle
+rule in the table output, and a `policies` block in `--json`. The policy is also
+recorded in provenance, so `unalloc verify` replays it without the original
+file. A split is an allocation rule, not a measurement. Tokens are a
+reasonable proxy for GPU time on one model, but they ignore prompt-versus-decode
+cost and batching effects (see [the KV-cache case study](#case-studies-and-paper)).
+If LiteLLM also puts a price on self-hosted traffic, the gateway spend and the
+GPU row count the same capacity twice. Leave self-hosted models unpriced in
+the gateway (spend 0, as in the example) and split by tokens or requests.
+
+A worked example ships in [examples/gpu_shared/](examples/gpu_shared/):
+
+```bash
+unalloc report --fixtures --fixture-dir examples/gpu_shared -s opencost -s litellm \
+  --config examples/gpu_shared/unalloc.toml
+# 92.7% unallocated without the policy, 8.4% with it: the unowned share of the
+# vLLM row ($1,800) and idle on the general pool ($500) remain.
+```
 
 ## How it works
 
@@ -280,6 +356,10 @@ What `unalloc` does is narrower: read all four sources yourself — OpenCost, a 
 - [x] Result provenance and `unalloc verify`: rebuild an earlier report from retained inputs, or say why it can't be
 - [ ] `--exclude label=value` on a source, so gateway traffic can be dropped from provider billing instead of whole sources
 - [ ] Warn when distinct raw label keys collide on one canonical key
+- [x] Org-specific label aliases from `--alias` or a config file
+- [x] Split a shared inference deployment by LiteLLM tokens, requests or spend
+- [x] Assign idle capacity by node pool owner
+- [x] OpenCost aggregation follows the attribution dimension
 
 ## Contributing
 

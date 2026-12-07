@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.0 — 2026-12-07
+
+Changes from user feedback about running unalloc on GPU clusters.
+
+### Added
+- `--alias KEY=CANONICAL` (repeatable) on `report`, `labels` and `reconcile`, so an org that records ownership in `tenant` or a vCluster label can map it to `team` without editing code. Path-style keys such as `vcluster.loft.sh/namespace` match the whole key, not their last segment.
+- `--config PATH` (or `UNALLOC_CONFIG`): a TOML policy file with `[aliases]`, `[[split]]`, `[idle]` and `[opencost]` sections.
+- `[[split]]` divides a shared cost object, such as one vLLM deployment serving several teams, by each team's LiteLLM tokens, request count or spend in the same window. The shares add up to exactly the original row. Usage with no owner stays unallocated.
+- `[idle]` gives idle rows to the owner of their node pool (for example `karpenter.sh/nodepool`). Live runs request `idleByNode=true`, and the OpenCost adapter reads `nodeLabels`. Unmapped and unlabeled idle rows stay unallocated and are reported separately.
+- Reports that apply a split or idle rule say what they moved: one line per rule in the table output and a `policies` block in `--json`. The policy is recorded in provenance, so `unalloc verify` replays it without the config file.
+- `examples/gpu_shared/`: a synthetic shared-vLLM and warm-pool example (92.7% unallocated without the policy, 8.4% with it).
+
+### Changed
+- The OpenCost `aggregate` query follows `--dimension` and `--fallback`, plus any raw keys aliased onto them and the labels split rules match on. It used to be `namespace,controller,label:team` for every dimension, which dropped labels such as `cost_center` from live results. `-D team` with no policy sends the same query as before. `[opencost] aggregate` overrides it verbatim.
+- The provenance `aliases_sha256` digests the effective alias table, including user aliases. With no aliases it is unchanged, so 0.3.x results still verify.
+
+Reports run without a policy have the same body and digest as in 0.3.3. Fixture results are unchanged: 73.5% of $66,630.38.
+
 ## 0.3.3 — 2026-11-13
 
 ### Added

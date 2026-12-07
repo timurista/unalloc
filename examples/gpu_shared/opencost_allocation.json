@@ -1,0 +1,92 @@
+{
+  "code": 200,
+  "data": [
+    {
+      "inference/vllm-llama-70b": {
+        "name": "inference/vllm-llama-70b",
+        "start": "2026-08-01T00:00:00Z",
+        "end": "2026-09-01T00:00:00Z",
+        "properties": {
+          "namespace": "inference",
+          "controller": "vllm-llama-70b",
+          "controllerKind": "deployment",
+          "cluster": "prod-gpu",
+          "labels": {"environment": "prod"},
+          "modelName": "llama-3.3-70b"
+        },
+        "gpuCost": 17400.0,
+        "cpuCost": 420.0,
+        "ramCost": 180.0,
+        "gpuHours": 5760.0,
+        "totalCost": 18000.0
+      },
+      "search/api": {
+        "name": "search/api",
+        "start": "2026-08-01T00:00:00Z",
+        "end": "2026-09-01T00:00:00Z",
+        "properties": {
+          "namespace": "search",
+          "controller": "api",
+          "controllerKind": "deployment",
+          "cluster": "prod-gpu",
+          "labels": {"team": "search", "environment": "prod"}
+        },
+        "cpuCost": 1500.0,
+        "ramCost": 500.0,
+        "totalCost": 2000.0
+      },
+      "research/trainer": {
+        "name": "research/trainer",
+        "start": "2026-08-01T00:00:00Z",
+        "end": "2026-09-01T00:00:00Z",
+        "properties": {
+          "namespace": "research",
+          "controller": "trainer",
+          "controllerKind": "job",
+          "cluster": "prod-gpu",
+          "labels": {"tenant": "research"}
+        },
+        "gpuCost": 2900.0,
+        "cpuCost": 100.0,
+        "gpuHours": 960.0,
+        "totalCost": 3000.0
+      },
+      "gpu-node-a/__idle__": {
+        "name": "gpu-node-a/__idle__",
+        "start": "2026-08-01T00:00:00Z",
+        "end": "2026-09-01T00:00:00Z",
+        "properties": {
+          "cluster": "prod-gpu",
+          "node": "gpu-node-a",
+          "nodeLabels": {"karpenter.sh/nodepool": "gpu-warm-search"}
+        },
+        "gpuCost": 2400.0,
+        "totalCost": 2400.0
+      },
+      "gpu-node-b/__idle__": {
+        "name": "gpu-node-b/__idle__",
+        "start": "2026-08-01T00:00:00Z",
+        "end": "2026-09-01T00:00:00Z",
+        "properties": {
+          "cluster": "prod-gpu",
+          "node": "gpu-node-b",
+          "nodeLabels": {"karpenter.sh/nodepool": "gpu-warm-research"}
+        },
+        "gpuCost": 1600.0,
+        "totalCost": 1600.0
+      },
+      "cpu-node-c/__idle__": {
+        "name": "cpu-node-c/__idle__",
+        "start": "2026-08-01T00:00:00Z",
+        "end": "2026-09-01T00:00:00Z",
+        "properties": {
+          "cluster": "prod-gpu",
+          "node": "cpu-node-c",
+          "nodeLabels": {"karpenter.sh/nodepool": "general"}
+        },
+        "cpuCost": 500.0,
+        "totalCost": 500.0
+      }
+    }
+  ]
+}

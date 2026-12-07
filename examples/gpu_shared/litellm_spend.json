@@ -1,0 +1,16 @@
+{
+  "data": [
+    {"request_id": "r1", "model": "hosted_vllm/llama-3.3-70b", "spend": "0",
+     "startTime": "2026-08-04T10:00:00Z", "endTime": "2026-08-04T10:00:02Z",
+     "total_tokens": 4000000, "team_id": "search", "api_key_alias": "search-rerank"},
+    {"request_id": "r2", "model": "hosted_vllm/llama-3.3-70b", "spend": "0",
+     "startTime": "2026-08-18T10:00:00Z", "endTime": "2026-08-18T10:00:02Z",
+     "total_tokens": 2000000, "team_id": "search", "api_key_alias": "search-summaries"},
+    {"request_id": "r3", "model": "hosted_vllm/llama-3.3-70b", "spend": "0",
+     "startTime": "2026-08-10T10:00:00Z", "endTime": "2026-08-10T10:00:02Z",
+     "total_tokens": 3000000, "request_tags": ["team:research"], "api_key_alias": "eval-harness"},
+    {"request_id": "r4", "model": "hosted_vllm/llama-3.3-70b", "spend": "0",
+     "startTime": "2026-08-21T10:00:00Z", "endTime": "2026-08-21T10:00:02Z",
+     "total_tokens": 1000000, "api_key_alias": "legacy-notebook"}
+  ]
+}

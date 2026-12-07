@@ -98,6 +98,34 @@ def render_report(report: AttributionReport, *, top: int = 20) -> None:
     console.print(sources)
 
 
+def render_policies(summary: dict[str, Any], dimension: str) -> None:
+    """Say what the policy moved, so a split or idle rule never hides in the totals."""
+    for split in summary.get("split", []):
+        if split.get("skipped") and not split["rows"]:
+            console.print(f"[yellow]split '{split['rule']}' skipped: {split['skipped']}[/yellow]")
+            continue
+        parts = ", ".join(f"{owner} {usd(amount)}" for owner, amount in split["shares"].items())
+        if split["unowned_usd"]:
+            parts += f", no '{dimension}' {usd(split['unowned_usd'])}"
+        console.print(
+            f"[yellow]split '{split['rule']}': {usd(split['amount_usd'])} across "
+            f"{split['rows']} shared row(s) by {split['by']}: {parts}[/yellow]"
+        )
+    idle = summary.get("idle")
+    if idle:
+        owners = ", ".join(f"{owner} {usd(amount)}" for owner, amount in idle["by_owner"].items())
+        console.print(
+            f"[yellow]idle by node pool '{idle['pool_label']}': "
+            f"{usd(idle['assigned_usd'])} assigned ({owners or 'none'})[/yellow]"
+        )
+        left = idle["unmapped_usd"] + idle["unlabeled_usd"]
+        if left:
+            console.print(
+                f"[yellow]  {usd(idle['unmapped_usd'])} idle on pools with no owner, "
+                f"{usd(idle['unlabeled_usd'])} idle with no pool label[/yellow]"
+            )
+
+
 def render_unallocated(rows: list[CostRow], dimension: str) -> None:
     table = Table(
         title=f"Labeling backlog — rows missing '{dimension}', by cost",
