@@ -1,0 +1,10 @@
+== /allocation?window=1h&accumulate=true&includeIdle=true&idleByNode=true
+   __idle__ {'cluster': 'default-cluster', 'node': None} gpuCost=0.0349 total=0.0768
+== /allocation?window=1h&accumulate=true&includeIdle=true&idleByNode=true&aggregate=node
+   __idle__ {'cluster': 'default-cluster', 'node': None} gpuCost=0.0353 total=0.0777
+== /allocation?window=1h&accumulate=true&includeIdle=true&idleByNode=true&aggregate=cluster,node
+   __idle__ {'cluster': 'default-cluster', 'node': None} gpuCost=0.0001 total=0.0428
+== /allocation?window=1h&accumulate=true&includeIdle=true&idleByNode=true&splitIdle=true&aggregate=node
+   __idle__ {'cluster': 'default-cluster', 'node': None} gpuCost=0.0001 total=0.0432
+== /allocation?window=1h&accumulate=true&includeIdle=true&aggregate=node
+   __idle__ {'cluster': 'default-cluster', 'node': None} gpuCost=0.0001 total=0.0435

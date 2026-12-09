@@ -1,0 +1,5 @@
+OpenCost __idle__ row total: 0.13517
+  default-cluster/cpu-general-3tr6gl/__idle__                 0.002375  pool=cpu-general  node_cost=0.002896 allocated=0.00052
+  default-cluster/cpu-general-3tr6gt/__idle__                 0.002385  pool=cpu-general  node_cost=0.002896 allocated=0.00051
+  default-cluster/gpu-warm-search-3tr6g2/__idle__              0.13041  pool=gpu-warm-search  node_cost=0.246034 allocated=0.11560
+sum of per-node rows:       0.135170 equal: True

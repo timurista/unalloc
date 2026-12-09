@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.1 — 2026-12-09
+
+Fixes found by a user report and a live test against OpenCost 1.121.5 on DigitalOcean ([walkthrough](case_studies/idle_live/WALKTHROUGH.md)).
+
+### Fixed
+- Live OpenCost runs failed with `400 illegal window`: unalloc sent bare dates (`2026-12-08,2026-12-09`), which `/allocation` and `/assets` reject. The window is now RFC 3339 timestamps covering `[now - days, now]`. This affected every live `report`, `labels` and `reconcile` that included OpenCost since the first release; fixture runs and the mock-server case studies were unaffected.
+- The `[idle]` rule matched nothing on a live install. It read `properties.nodeLabels`, which OpenCost does not have, and OpenCost's `/allocation` returns idle as one cluster-wide `__idle__` row even with `idleByNode=true`. With an idle rule, the adapter now also reads `/assets?filterTypes=Node` and splits that row across nodes by node cost minus pod allocations. The idle total is exactly OpenCost's; each node row records `node_cost` and `node_allocated`.
+- Pool labels are matched in their Prometheus-sanitized form too (`karpenter.sh/nodepool` → `karpenter_sh_nodepool`), which is how OpenCost reports node labels.
+- With an idle rule, the OpenCost aggregate also includes `node` and the pool label, so pod rows keep them through aggregation.
+
+### Changed
+- When an idle rule is set, the OpenCost payload kept by `--keep-inputs` is `{"allocation": ..., "assets": ...}`. Plain `/allocation` payloads still parse as before.
+- `examples/gpu_shared/` uses the response shape OpenCost actually returns. Its results are unchanged.
+- A 0.4.0 report that used an `[idle]` rule no longer reproduces under `verify` (exit 4, version changed), because the idle summary gained a `via_pods` field. Reports without an idle rule are unaffected.
+
+### Added
+- `case_studies/idle_live/`: a step-by-step walkthrough (Markdown and PDF) of the live test, with raw API responses and command output in `case_studies/results/idle_live/evidence/`.
+
 ## 0.4.0 — 2026-12-07
 
 Changes from user feedback about running unalloc on GPU clusters.

@@ -1,0 +1,21 @@
+$ doctl kubernetes cluster delete b3ff1126-... --dangerous --force
+Wed Dec  9 10:54:16 PST 2026
+Notice: Cluster deleted, removing credentials
+Notice: Removing cluster credentials from kubeconfig file found in "/Users/timurista/.kube/config"
+exit=0
+watchdog 9188 disarmed
+Wed Dec  9 10:55:44 PST 2026
+$ doctl kubernetes cluster list
+ID                                      Name                                  Region    Version         Auto Upgrade    Status     Node Pools
+0686faea-277f-4496-9819-4da4ad257b60    k8s-1-27-4-do-0-nyc1-1692908314445    nyc1      1.34.12-do.1    false           running    pool-4qm6sxdid
+$ doctl compute droplet list (test node names)
+none
+$ doctl compute volume list
+Name                                        Size      Droplet IDs
+pvc-104d05dd-4013-4f8d-a956-c5546909da45    20 GiB    [610352184]
+pvc-49cbf453-9622-423d-afbc-de502e05ff93    2 GiB     [610352181]
+pvc-d16beddb-5870-437f-b656-875b6a971556    20 GiB    [610352184]
+pvc-d3f533c2-fc6b-49f3-a2ea-b0c50a91d31d    1 GiB     [610352184]
+$ doctl compute load-balancer list
+Name                                Status
+aaa6a9de81ee34136be94654971a2547    active

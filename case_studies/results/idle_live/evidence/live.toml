@@ -1,0 +1,3 @@
+[idle]
+pool_label = "doks.digitalocean.com/node-pool"
+owners = { gpu-warm-search = "search" }

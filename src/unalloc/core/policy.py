@@ -22,19 +22,15 @@ import dataclasses
 import tomllib
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from decimal import ROUND_DOWN, Decimal
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from unalloc.core.models import CostRow
+from unalloc.core.models import CostRow, divide
 from unalloc.core.normalize import DEFAULT_ALIASES, alias_key, canonical_key
 
 ZERO = Decimal("0")
 SPLIT_BY = ("tokens", "requests", "spend")
-
-# Shares are rounded down to this precision; the remainder goes to the largest
-# share so a split row's parts always sum to exactly the original amount.
-_SHARE_QUANTUM = Decimal("0.000001")
 
 
 class PolicyError(ValueError):
@@ -64,7 +60,10 @@ class IdleRule:
     """Assign idle rows to an owner by the node pool they sit on."""
 
     pool_label: str
-    """Canonical label key that names the node pool on an idle row."""
+    """Kubernetes node label that names the node pool, as written on the node
+    (`karpenter.sh/nodepool`). Matched in both its Prometheus-sanitized form
+    (`karpenter_sh_nodepool`, which is how OpenCost reports it) and its
+    canonical form."""
 
     owners: dict[str, str] = field(default_factory=dict)
     """Pool value -> owner value written onto the attribution dimension."""
@@ -161,7 +160,7 @@ def from_dict(data: Mapping[str, Any]) -> Policy:
         if not isinstance(raw, Mapping) or not raw.get("pool_label"):
             raise PolicyError("[idle] needs `pool_label`, the node label naming the pool")
         idle = IdleRule(
-            pool_label=canonical_key(str(raw["pool_label"])),
+            pool_label=str(raw["pool_label"]).strip(),
             owners=_str_map(raw.get("owners"), "idle.owners"),
         )
 
@@ -259,6 +258,12 @@ def opencost_aggregate(
         for key in rule.match:
             if key not in _OPENCOST_PROPS:
                 add(f"label:{key}")
+    if policy.idle:
+        # Idle rows carry only cluster and node. The pool is learned from the
+        # pod rows on each node, so those must keep `node` and the pool label
+        # through aggregation (OpenCost copies node labels onto pod labels).
+        add("node")
+        add(f"label:{_prom_label(policy.idle.pool_label)}")
     return ",".join(parts)
 
 
@@ -289,7 +294,12 @@ class IdleOutcome:
     """Idle dollars on a pool the policy names no owner for."""
 
     unlabeled_usd: Decimal = ZERO
-    """Idle dollars with no pool label at all, e.g. one cluster-wide idle row."""
+    """Idle dollars whose pool could not be determined: a cluster-wide idle
+    row the adapter had no node assets to split, or a node without the label."""
+
+    via_pods: int = 0
+    """Idle rows that carried a node but no pool label, whose pool was learned
+    from pod rows on the same node (OpenCost copies node labels onto pods)."""
 
 
 @dataclass(slots=True)
@@ -322,6 +332,7 @@ class Applied:
                 "by_owner": dict(sorted(self.idle.by_owner.items())),
                 "unmapped_usd": self.idle.unmapped_usd,
                 "unlabeled_usd": self.idle.unlabeled_usd,
+                "via_pods": self.idle.via_pods,
             }
         return out
 
@@ -341,28 +352,6 @@ def _weight(row: CostRow, by: str) -> Decimal:
     if by == "spend":
         return row.amount_usd
     return row.quantity if row.unit == "tokens" and row.quantity else ZERO
-
-
-def _divide(amount: Decimal, weights: Mapping[str | None, Decimal]) -> dict[str | None, Decimal]:
-    """Split `amount` by `weights` so the parts sum to exactly `amount`."""
-    total = sum(weights.values(), ZERO)
-    parts = {
-        key: (amount * weight / total).quantize(_SHARE_QUANTUM, rounding=ROUND_DOWN)
-        for key, weight in weights.items()
-    }
-    # Deterministic: the remainder goes to the heaviest weight, ties by name.
-    heaviest = max(weights, key=lambda k: (weights[k], k is not None, k or ""))
-    parts[heaviest] += amount - sum(parts.values(), ZERO)
-    # Keep the source's own precision where a share is exact at it, so a
-    # $15,200.0 share does not print as 15200.000000.
-    exponent = amount.as_tuple().exponent
-    if isinstance(exponent, int):
-        quantum = Decimal(1).scaleb(exponent)
-        parts = {
-            key: part.quantize(quantum) if part == part.quantize(quantum) else part
-            for key, part in parts.items()
-        }
-    return parts
 
 
 def _split(
@@ -391,7 +380,7 @@ def _split(
             continue
         outcome.rows += 1
         outcome.amount_usd += row.amount_usd
-        parts = _divide(row.amount_usd, weights)
+        parts = divide(row.amount_usd, weights)
         for owner, part in sorted(parts.items(), key=lambda kv: kv[0] or ""):
             labels = dict(row.labels)
             if owner is None:
@@ -415,17 +404,55 @@ def _is_idle(row: CostRow) -> bool:
     return row.source == "opencost" and "__idle__" in row.name
 
 
+def _pool_keys(pool_label: str) -> tuple[str, ...]:
+    """Label keys a pool label may appear under on a normalized row."""
+    keys = (canonical_key(_prom_label(pool_label)), canonical_key(pool_label))
+    return tuple(dict.fromkeys(key for key in keys if key))
+
+
+def _pool_of(row: CostRow, keys: Sequence[str]) -> str | None:
+    for key in keys:
+        value = row.label(key)
+        if value is not None:
+            return value
+    return None
+
+
+def _node_pools(rows: Iterable[CostRow], keys: Sequence[str]) -> dict[tuple, str]:
+    """(cluster, node) -> pool, learned from the non-idle OpenCost rows.
+
+    OpenCost never puts node labels on an idle row, but it copies them onto
+    every pod on the node, so the pod rows in the same response say which pool
+    each node belongs to. A node whose rows disagree is left out.
+    """
+    pools: dict[tuple, str | None] = {}
+    for row in rows:
+        if row.source != "opencost" or _is_idle(row) or row.label("node") is None:
+            continue
+        pool = _pool_of(row, keys)
+        if pool is None:
+            continue
+        node = (row.label("cluster"), row.label("node"))
+        pools[node] = pool if pools.get(node, pool) == pool else None
+    return {node: pool for node, pool in pools.items() if pool is not None}
+
+
 def _assign_idle(
     rows: list[CostRow], rule: IdleRule, dimension: str
 ) -> tuple[list[CostRow], IdleOutcome]:
     outcome = IdleOutcome(pool_label=rule.pool_label)
+    keys = _pool_keys(rule.pool_label)
+    node_pools = _node_pools(rows, keys)
     out: list[CostRow] = []
     for row in rows:
         if not _is_idle(row):
             out.append(row)
             continue
         outcome.rows += 1
-        pool = row.label(rule.pool_label)
+        pool = _pool_of(row, keys)
+        if pool is None:
+            pool = node_pools.get((row.label("cluster"), row.label("node")))
+            outcome.via_pods += pool is not None
         owner = rule.owners.get(pool) if pool else None
         if pool is None:
             outcome.unlabeled_usd += row.amount_usd

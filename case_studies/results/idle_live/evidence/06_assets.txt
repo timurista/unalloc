@@ -1,0 +1,10 @@
+== /assets?window=1h&accumulate=true&filterTypes=Node
+top keys ['code', 'data'] type <class 'dict'>
+-/__undefined__/__undefined__/Management/default-cluster/ClusterManagement/Kubernetes/__undefined__/__undefined__ ClusterManagement total=0.0000 gpu=0.0000 cpu=0.0000 ram=0.0000 None default-cluster
+   labels: {}
+__undefined__/__undefined__/__undefined__/Compute/default-cluster/Node/Kubernetes/digitalocean://628171716/cpu-general-3tr6gt Node total=0.0013 gpu=0.0000 cpu=0.0004 ram=0.0009 cpu-general-3tr6gt default-cluster
+   labels: {'beta_kubernetes_io_instance_type': 's-4vcpu-8gb', 'doks_digitalocean_com_node_pool': 'cpu-general', 'doks_digitalocean_com_node_pool_id': '4da828d5-e6aa-4c34-9331-e6376a096f8f', 'node_kubernetes_io_instance_type': 's-4vcpu-8gb'}
+__undefined__/__undefined__/__undefined__/Compute/default-cluster/Node/Kubernetes/digitalocean://628171717/gpu-warm-search-3tr6g2 Node total=0.1121 gpu=0.0513 cpu=0.0235 ram=0.0372 gpu-warm-search-3tr6g2 default-cluster
+   labels: {'beta_kubernetes_io_instance_type': 'gpu-h100x1-80gb', 'doks_digitalocean_com_node_pool': 'gpu-warm-search', 'doks_digitalocean_com_node_pool_id': '6431fd52-ee9c-475c-a553-4f7591fb5f29', 'node_kubernetes_io_instance_type': 'gpu-h100x1-80gb'}
+__undefined__/__undefined__/__undefined__/Compute/default-cluster/Node/Kubernetes/digitalocean://628171718/cpu-general-3tr6gl Node total=0.0013 gpu=0.0000 cpu=0.0004 ram=0.0009 cpu-general-3tr6gl default-cluster
+   labels: {'beta_kubernetes_io_instance_type': 's-4vcpu-8gb', 'doks_digitalocean_com_node_pool': 'cpu-general', 'doks_digitalocean_com_node_pool_id': '4da828d5-e6aa-4c34-9331-e6376a096f8f', 'node_kubernetes_io_instance_type': 's-4vcpu-8gb'}

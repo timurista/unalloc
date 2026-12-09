@@ -1,0 +1,17 @@
+$ kubectl get node gpu-warm-search-3tr6g2 -o jsonpath={.status.allocatable}
+{"cpu":"19850m","ephemeral-storage":"684666794899","hugepages-1Gi":"0","hugepages-2Mi":"0","memory":"235611928Ki","nvidia.com/gpu":"1","pods":"110"}
+$ kubectl apply -f workloads.yaml
+namespace/search created
+deployment.apps/rerank created
+namespace/batch created
+deployment.apps/etl created
+Waiting for deployment "rerank" rollout to finish: 0 of 1 updated replicas are available...
+deployment "rerank" successfully rolled out
+deployment "etl" successfully rolled out
+NAME                      READY   STATUS    RESTARTS   AGE   IP           NODE                     NOMINATED NODE   READINESS GATES
+rerank-5984b7ff85-j6ksc   1/1     Running   0          4s    10.101.1.2   gpu-warm-search-3tr6g2   <none>           <none>
+NAME                  READY   STATUS    RESTARTS   AGE   IP             NODE                 NOMINATED NODE   READINESS GATES
+etl-7cbc4d4d8-mcklb   1/1     Running   0          4s    10.101.0.107   cpu-general-3tr6gt   <none>           <none>
+etl-7cbc4d4d8-pkcmz   1/1     Running   0          4s    10.101.0.136   cpu-general-3tr6gl   <none>           <none>
+$ kubectl -n search logs deploy/rerank
+GPU 0: NVIDIA H100 80GB HBM3 (UUID: GPU-76126ae4-26d4-a014-8249-180a4fb4d0c3)

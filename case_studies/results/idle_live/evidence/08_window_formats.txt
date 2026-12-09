@@ -1,0 +1,6 @@
+assets     window=2026-12-08,2026-12-09                         -> non-JSON: Invalid 'window' parameter: illegal window: 2026-12-08,2026-12-09
+allocation window=2026-12-08,2026-12-09                         -> non-JSON: Invalid 'window' parameter: illegal window: 2026-12-08,2026-12-09
+assets     window=2026-12-08T00:00:00Z,2026-12-10T00:00:00Z     -> rows 4 total=0.2234
+allocation window=2026-12-08T00:00:00Z,2026-12-10T00:00:00Z     -> rows 6 total=0.2242
+assets     window=1d                                            -> rows 4 total=0.2247
+allocation window=1d                                            -> rows 6 total=0.2254

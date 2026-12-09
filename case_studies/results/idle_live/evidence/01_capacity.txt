@@ -1,0 +1,29 @@
+# Transcribed from the session terminal (these commands were not tee'd to a file).
+# 2026-12-09, DigitalOcean account with one pre-existing, unrelated DOKS cluster in nyc1.
+
+$ doctl kubernetes options sizes | grep -i gpu     # sizes DOKS node pools accept
+gpu-4000adax1-20gb, gpu-l40sx1-48gb, gpu-6000adax1-48gb, gpu-h100x1-80gb, ... (AMD and multi-GPU sizes omitted)
+
+$ doctl compute size list   # hourly prices used for the choice
+gpu-4000adax1-20gb  0.76
+gpu-l40sx1-48gb     1.57
+s-4vcpu-8gb         0.07143
+
+$ doctl kubernetes cluster create unalloc-idle-test --region tor1 --version 1.36.6-do.1 \
+    --node-pool "name=cpu-general;size=s-4vcpu-8gb;count=2" \
+    --node-pool "name=gpu-warm-search;size=gpu-4000adax1-20gb;count=1" --wait
+Error: POST https://api.digitalocean.com/v2/kubernetes/clusters: 422 region has insufficient
+capacity for requested cluster for slug: gpu-4000adax1-20gb
+
+# Retried both cheap sizes across regions; every attempt returned the same 422:
+nyc2 gpu-4000adax1-20gb: no     nyc2 gpu-l40sx1-48gb: no
+atl1 gpu-4000adax1-20gb: no     atl1 gpu-l40sx1-48gb: no
+ams3 gpu-4000adax1-20gb: no     ams3 gpu-l40sx1-48gb: no
+sfo3 gpu-4000adax1-20gb: no     sfo3 gpu-l40sx1-48gb: no
+nyc3 gpu-4000adax1-20gb: no     nyc3 gpu-l40sx1-48gb: no
+
+$ doctl kubernetes cluster create unalloc-idle-test --region nyc2 ... size=gpu-h100x1-80gb ...
+b3ff1126-7758-42c4-85f0-565060ff5500  unalloc-idle-test  nyc2  1.36.6-do.1  provisioning
+
+# Watchdog armed immediately (10:36, fires 11:51), disarmed after manual teardown at 10:54:
+$ nohup sh -c 'sleep 4500; doctl kubernetes cluster delete b3ff1126-... --dangerous --force' &

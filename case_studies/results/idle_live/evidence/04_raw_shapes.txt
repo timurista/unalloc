@@ -1,0 +1,48 @@
+== A. 0.4.0 query: aggregate=namespace,controller,label:team ==
+__idle__                                                $0.0100  props=['cluster']  labels=[]
+batch/deployment:etl/__unallocated__                    $0.0000  props=['cluster', 'container', 'controller', 'controllerKind', 'namespace', 'namespaceLabels']  labels=[]
+kube-system/daemonset:cilium/__unallocated__            $0.0001  props=['cluster', 'controller', 'controllerKind', 'namespace', 'namespaceLabels']  labels=[]
+kube-system/daemonset:csi-do-node/__unallocated__       $0.0000  props=['cluster', 'controller', 'controllerKind', 'namespace', 'namespaceLabels']  labels=[]
+kube-system/daemonset:do-node-agent-nvidia-dcgm-exporter/__unallocated__ $0.0000  props=['cluster', 'controller', 'controllerKind', 'namespace', 'namespaceLabels', 'node', 'pod', 'providerID']  labels=[]
+kube-system/daemonset:do-node-agent/__unallocated__     $0.0000  props=['cluster', 'container', 'controller', 'controllerKind', 'namespace', 'namespaceLabels']  labels=[]
+kube-system/daemonset:doks-telemetry-config-reloader/__unallocated__ $0.0000  props=['cluster', 'container', 'controller', 'controllerKind', 'namespace', 'namespaceLabels']  labels=[]
+kube-system/daemonset:k8s-nvidia-device-plugin/__unallocated__ $0.0000  props=['cluster', 'container', 'controller', 'controllerKind', 'labels', 'namespace', 'namespaceLabels', 'node', 'pod', 'providerID']  labels=['app_kubernetes_io_instance', 'app_kubernetes_io_name', 'beta_kubernetes_io_arch', 'beta_kubernetes_io_instance_type', 'beta_kubernetes_io_os', 'controller_revision_hash']
+kube-system/deployment:coredns/__unallocated__          $0.0000  props=['cluster', 'container', 'controller', 'controllerKind', 'namespace', 'namespaceLabels']  labels=[]
+kube-system/deployment:hubble-relay/__unallocated__     $0.0000  props=['cluster', 'container', 'controller', 'controllerKind', 'labels', 'namespace', 'namespaceLabels', 'node', 'pod', 'providerID', 'services']  labels=['app_kubernetes_io_name', 'app_kubernetes_io_part_of', 'beta_kubernetes_io_arch', 'beta_kubernetes_io_instance_type', 'beta_kubernetes_io_os', 'doks_digitalocean_com_image_variant']
+kube-system/deployment:hubble-ui/__unallocated__        $0.0000  props=['cluster', 'controller', 'controllerKind', 'namespace', 'namespaceLabels', 'node', 'pod', 'providerID']  labels=[]
+kube-system/deployment:konnectivity-agent/__unallocated__ $0.0000  props=['cluster', 'container', 'controller', 'controllerKind', 'namespace', 'namespaceLabels', 'node', 'providerID']  labels=[]
+opencost/deployment:opencost/__unallocated__            $0.0000  props=['cluster', 'controller', 'controllerKind', 'namespace', 'namespaceLabels', 'node', 'pod', 'providerID']  labels=[]
+prometheus-system/daemonset:prometheus-prometheus-node-exporter/__unallocated__ $0.0000  props=['cluster', 'container', 'controller', 'controllerKind', 'namespace', 'namespaceLabels']  labels=[]
+prometheus-system/deployment:prometheus-kube-state-metrics/__unallocated__ $0.0000  props=['cluster', 'container', 'controller', 'controllerKind', 'labels', 'namespace', 'namespaceLabels', 'node', 'pod', 'providerID', 'services']  labels=['app_kubernetes_io_component', 'app_kubernetes_io_instance', 'app_kubernetes_io_managed_by', 'app_kubernetes_io_name', 'app_kubernetes_io_part_of', 'app_kubernetes_io_version']
+prometheus-system/deployment:prometheus-server/__unallocated__ $0.0000  props=['cluster', 'controller', 'controllerKind', 'namespace', 'namespaceLabels', 'node', 'pod', 'providerID']  labels=[]
+search/deployment:rerank/search                         $0.0000  props=['cluster', 'container', 'controller', 'controllerKind', 'labels', 'namespace', 'namespaceLabels', 'node', 'pod', 'providerID']  labels=['app', 'beta_kubernetes_io_arch', 'beta_kubernetes_io_instance_type', 'beta_kubernetes_io_os', 'doks_digitalocean_com_gpu_brand', 'doks_digitalocean_com_gpu_model']
+
+== B. fixed query: + node, label:doks_digitalocean_com_node_pool ==
+__idle__                                                                                   $0.0111 node=None pool=None
+batch/deployment:etl/__unallocated__/cpu-general-3tr6gl/cpu-general                        $0.0000 node=cpu-general-3tr6gl pool=cpu-general
+batch/deployment:etl/__unallocated__/cpu-general-3tr6gt/cpu-general                        $0.0000 node=cpu-general-3tr6gt pool=cpu-general
+kube-system/daemonset:cilium/__unallocated__/cpu-general-3tr6gl/cpu-general                $0.0000 node=cpu-general-3tr6gl pool=None
+kube-system/daemonset:cilium/__unallocated__/cpu-general-3tr6gt/cpu-general                $0.0000 node=cpu-general-3tr6gt pool=None
+kube-system/daemonset:cilium/__unallocated__/gpu-warm-search-3tr6g2/gpu-warm-search        $0.0001 node=gpu-warm-search-3tr6g2 pool=None
+kube-system/daemonset:csi-do-node/__unallocated__/cpu-general-3tr6gl/cpu-general           $0.0000 node=cpu-general-3tr6gl pool=None
+kube-system/daemonset:csi-do-node/__unallocated__/cpu-general-3tr6gt/cpu-general           $0.0000 node=cpu-general-3tr6gt pool=None
+kube-system/daemonset:csi-do-node/__unallocated__/gpu-warm-search-3tr6g2/gpu-warm-search   $0.0000 node=gpu-warm-search-3tr6g2 pool=None
+kube-system/daemonset:do-node-agent-nvidia-dcgm-exporter/__unallocated__/gpu-warm-search-3tr6g2/gpu-warm-search $0.0000 node=gpu-warm-search-3tr6g2 pool=None
+kube-system/daemonset:do-node-agent/__unallocated__/cpu-general-3tr6gl/cpu-general         $0.0000 node=cpu-general-3tr6gl pool=cpu-general
+kube-system/daemonset:do-node-agent/__unallocated__/cpu-general-3tr6gt/cpu-general         $0.0000 node=cpu-general-3tr6gt pool=cpu-general
+kube-system/daemonset:doks-telemetry-config-reloader/__unallocated__/cpu-general-3tr6gl/cpu-general $0.0000 node=cpu-general-3tr6gl pool=cpu-general
+kube-system/daemonset:doks-telemetry-config-reloader/__unallocated__/cpu-general-3tr6gt/cpu-general $0.0000 node=cpu-general-3tr6gt pool=cpu-general
+kube-system/daemonset:doks-telemetry-config-reloader/__unallocated__/gpu-warm-search-3tr6g2/gpu-warm-search $0.0000 node=gpu-warm-search-3tr6g2 pool=gpu-warm-search
+kube-system/daemonset:k8s-nvidia-device-plugin/__unallocated__/gpu-warm-search-3tr6g2/gpu-warm-search $0.0000 node=gpu-warm-search-3tr6g2 pool=gpu-warm-search
+kube-system/deployment:coredns/__unallocated__/cpu-general-3tr6gl/cpu-general              $0.0000 node=cpu-general-3tr6gl pool=cpu-general
+kube-system/deployment:coredns/__unallocated__/cpu-general-3tr6gt/cpu-general              $0.0000 node=cpu-general-3tr6gt pool=cpu-general
+kube-system/deployment:hubble-relay/__unallocated__/cpu-general-3tr6gt/cpu-general         $0.0000 node=cpu-general-3tr6gt pool=cpu-general
+kube-system/deployment:hubble-ui/__unallocated__/cpu-general-3tr6gt/cpu-general            $0.0000 node=cpu-general-3tr6gt pool=None
+kube-system/deployment:konnectivity-agent/__unallocated__/cpu-general-3tr6gt/cpu-general   $0.0000 node=cpu-general-3tr6gt pool=None
+opencost/deployment:opencost/__unallocated__/cpu-general-3tr6gl/cpu-general                $0.0000 node=cpu-general-3tr6gl pool=None
+prometheus-system/daemonset:prometheus-prometheus-node-exporter/__unallocated__/cpu-general-3tr6gl/cpu-general $0.0000 node=cpu-general-3tr6gl pool=cpu-general
+prometheus-system/daemonset:prometheus-prometheus-node-exporter/__unallocated__/cpu-general-3tr6gt/cpu-general $0.0000 node=cpu-general-3tr6gt pool=cpu-general
+prometheus-system/daemonset:prometheus-prometheus-node-exporter/__unallocated__/gpu-warm-search-3tr6g2/gpu-warm-search $0.0000 node=gpu-warm-search-3tr6g2 pool=gpu-warm-search
+prometheus-system/deployment:prometheus-kube-state-metrics/__unallocated__/cpu-general-3tr6gl/cpu-general $0.0000 node=cpu-general-3tr6gl pool=cpu-general
+prometheus-system/deployment:prometheus-server/__unallocated__/cpu-general-3tr6gl/cpu-general $0.0000 node=cpu-general-3tr6gl pool=None
+search/deployment:rerank/search/gpu-warm-search-3tr6g2/gpu-warm-search                     $0.0000 node=gpu-warm-search-3tr6g2 pool=gpu-warm-search

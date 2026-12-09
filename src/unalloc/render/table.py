@@ -122,7 +122,7 @@ def render_policies(summary: dict[str, Any], dimension: str) -> None:
         if left:
             console.print(
                 f"[yellow]  {usd(idle['unmapped_usd'])} idle on pools with no owner, "
-                f"{usd(idle['unlabeled_usd'])} idle with no pool label[/yellow]"
+                f"{usd(idle['unlabeled_usd'])} idle with no known node pool[/yellow]"
             )
 
 

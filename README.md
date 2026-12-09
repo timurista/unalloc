@@ -242,17 +242,22 @@ owners = { gpu-warm-search = "search", gpu-warm-research = "research" }
   owner stays unallocated rather than being spread across the teams that are
   labelled, and a rule with no matching usage leaves the row as it was and
   says why.
-- **Idle** gives an idle row to the owner of its node pool. For live runs,
-  unalloc then asks OpenCost for idle per node (`idleByNode=true`) and reads the
-  pool label from the row's labels or `nodeLabels`. Idle rows on pools that
-  aren't listed, or with no pool label, stay unallocated and are reported
-  separately. Whether an idle row carries node labels depends on your OpenCost
-  version and configuration, so check `unalloc labels --available` first.
+- **Idle** gives each node's idle cost to the owner of its node pool.
+  OpenCost's `/allocation` returns idle as one cluster-wide `__idle__` row,
+  even with `idleByNode=true` (verified live on OpenCost 1.121.5). So with an
+  `[idle]` rule, unalloc also reads `/assets` for nodes, which gives each node's
+  cost and labels, empty nodes included. It then splits the `__idle__` row
+  across nodes by node cost minus pod allocations. The idle total is exactly
+  OpenCost's; only how it divides across nodes is estimated. The pool label is
+  matched as written and in its Prometheus-sanitized form
+  (`karpenter.sh/nodepool` → `karpenter_sh_nodepool`). Pools with no listed
+  owner stay unallocated and are reported separately.
 - **OpenCost grouping** follows `-D` and `--fallback`. OpenCost returns only the
   labels it aggregated on, so the query is now built from the dimension, its
   fallbacks, any raw keys aliased onto them and the labels split rules match
-  on. Before 0.4.0 it was always `namespace,controller,label:team`, and that
-  is still the result for `-D team` with no policy. The query uses the
+  on, plus `node` and the pool label when an idle rule is set. Before 0.4.0 it
+  was always `namespace,controller,label:team`, and that is still the result
+  for `-D team` with no policy. The query uses the
   Prometheus label name, so a Kubernetes label `costCenter` has to be named in
   `[opencost] aggregate` explicitly.
 
@@ -311,6 +316,7 @@ Six studies push real (or realistically simulated) inference workloads through u
 | [`hybrid_e2e`](https://github.com/timurista/unalloc/blob/main/case_studies/hybrid_e2e) | The real CLI as a subprocess against live mock OpenCost / LiteLLM / OpenAI / Anthropic APIs (Postgres-backed LiteLLM in the dev container) | Enabling every source double counts $11.8K; reading only page one of the billing APIs reports 25% of spend |
 | [`use_cases`](https://github.com/timurista/unalloc/blob/main/case_studies/use_cases) | Labeling Pareto, per-feature unit economics, self-host break-even, CI budget gate | Three label fixes take a 67%-unallocated org under 10% |
 | [`gpu_validation`](https://github.com/timurista/unalloc/blob/main/case_studies/gpu_validation) | Real vLLM 0.29 serving Qwen2.5-7B on a DigitalOcean H100, driven with the simulator's tenants ([runbook](https://github.com/timurista/unalloc/blob/main/case_studies/gpu_validation/RUNBOOK.md), [evidence](https://github.com/timurista/unalloc/tree/main/case_studies/results/gpu_validation/evidence)) | Token and equal time-share allocation rules differ by 12–14 points for search; GPU "utilization" reads 97% at 2 req/s and 99% at 16 req/s |
+| [`idle_live`](https://github.com/timurista/unalloc/blob/main/case_studies/idle_live) | The `[idle]` rule against live OpenCost 1.121.5 on a DigitalOcean cluster with an H100 node pool ([walkthrough](https://github.com/timurista/unalloc/blob/main/case_studies/idle_live/WALKTHROUGH.md), [evidence](https://github.com/timurista/unalloc/tree/main/case_studies/results/idle_live/evidence)) | `/allocation` returns one cluster-wide `__idle__` row even with `idleByNode=true`; splitting it by node assets moved the warm GPU pool's idle to its owner (55.0% → 3.2% unallocated) with the idle total unchanged |
 
 ```bash
 make research            # build ./.venv-research: CPU torch, notebook tooling, typst

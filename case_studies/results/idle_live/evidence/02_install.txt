@@ -1,0 +1,23 @@
+$ kubectl get nodes -L doks.digitalocean.com/node-pool --show-labels (pool label only)
+NAME                     STATUS   ROLES    AGE     VERSION   NODE-POOL         INSTANCE-TYPE
+cpu-general-3tr6gl       Ready    <none>   5m13s   v1.36.6   cpu-general       s-4vcpu-8gb
+cpu-general-3tr6gt       Ready    <none>   5m13s   v1.36.6   cpu-general       s-4vcpu-8gb
+gpu-warm-search-3tr6g2   Ready    <none>   3m47s   v1.36.6   gpu-warm-search   gpu-h100x1-80gb
+
+$ helm install prometheus (alertmanager/pushgateway off, no PV)
+NAME: prometheus
+STATUS: deployed
+REVISION: 1
+
+$ helm install opencost
+NAME: opencost
+STATUS: deployed
+NAME      	NAMESPACE        	REVISION	UPDATED                             	STATUS  	CHART            	APP VERSION
+opencost  	opencost         	1       	2026-12-09 10:48:21.410547 -0800 PST	deployed	opencost-2.5.35  	1.121.5    
+prometheus	prometheus-system	1       	2026-12-09 10:47:33.98855 -0800 PST 	deployed	prometheus-31.0.2	v3.16.0    
+opencost            opencost-7bfbbcdf56-d2w8m                        2/2     Running   0          43s     10.101.0.246   cpu-general-3tr6gl       <none>           <none>
+prometheus-system   prometheus-kube-state-metrics-674c5d9995-9sxqc   1/1     Running   0          89s     10.101.0.163   cpu-general-3tr6gl       <none>           <none>
+prometheus-system   prometheus-prometheus-node-exporter-47q8n        1/1     Running   0          89s     10.100.0.4     gpu-warm-search-3tr6g2   <none>           <none>
+prometheus-system   prometheus-prometheus-node-exporter-5cq7j        1/1     Running   0          89s     10.100.0.3     cpu-general-3tr6gl       <none>           <none>
+prometheus-system   prometheus-prometheus-node-exporter-tlk6d        1/1     Running   0          89s     10.100.0.5     cpu-general-3tr6gt       <none>           <none>
+prometheus-system   prometheus-server-5ffd7f5bf-fwzlm                2/2     Running   0          89s     10.101.0.167   cpu-general-3tr6gl       <none>           <none>

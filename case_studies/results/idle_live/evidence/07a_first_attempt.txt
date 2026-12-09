@@ -1,0 +1,6 @@
+# Transcribed from the session terminal: the first live run, before the window fix.
+$ UNALLOC_OPENCOST_URL=http://localhost:9003 unalloc report -s opencost -D team -d 1 --config live.toml --json
+opencost: Client error '400 Bad Request' for url
+  'http://localhost:9003/assets?window=2026-12-08%2C2026-12-09&accumulate=true&filterTypes=Node'
+exit=1
+# 08_window_formats.txt shows /allocation rejects the same bare-date window; see the walkthrough.

@@ -5,8 +5,8 @@ type: software
 authors:
   - family-names: Urista
     given-names: Timothy
-version: 0.4.0
-date-released: "2026-12-07"
+version: 0.4.1
+date-released: "2026-12-09"
 doi: 10.5281/zenodo.22761012
 identifiers:
   - type: doi

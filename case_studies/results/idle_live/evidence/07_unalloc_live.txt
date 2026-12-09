@@ -1,0 +1,32 @@
+$ unalloc report -s opencost -D team -d 1 --config live.toml --json --keep-inputs kept
+exit=0
+total 0.251800 unallocated 3.2 %
+buckets [('search', '0.24382'), ('<unallocated>', '0.007980')]
+policies {
+ "idle": {
+  "pool_label": "doks.digitalocean.com/node-pool",
+  "rows": 3,
+  "assigned_usd": "0.13041",
+  "by_owner": {
+   "search": "0.13041"
+  },
+  "unmapped_usd": "0.004760",
+  "unlabeled_usd": "0",
+  "via_pods": 0
+ }
+}
+
+$ unalloc report (table) same run
+│ total    │ $0.25 │
+└──────────┴───────┘
+idle by node pool 'doks.digitalocean.com/node-pool': $0.13 assigned (search 
+$0.13)
+  $0.00 idle on pools with no owner, $0.00 idle on nodes with no known pool (no 
+pod row on that node carried the pool label)
+
+$ unalloc report WITHOUT --config (0.4.0 behaviour for idle)
+unallocated 55.0 % [('search', '0.11417'), ('<unallocated>', '0.13933')]
+
+$ unalloc verify live_report.json --inputs kept
+reproduced: 3.2% unallocated of $0.25, result sha256:d5fe2bbccd51
+exit=0

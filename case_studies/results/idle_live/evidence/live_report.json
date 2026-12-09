@@ -1,0 +1,71 @@
+{
+  "policies": {
+    "idle": {
+      "pool_label": "doks.digitalocean.com/node-pool",
+      "rows": 3,
+      "assigned_usd": "0.13041",
+      "by_owner": {
+        "search": "0.13041"
+      },
+      "unmapped_usd": "0.004760",
+      "unlabeled_usd": "0",
+      "via_pods": 0
+    }
+  },
+  "dimension": "team",
+  "total_usd": "0.251800",
+  "unallocated_usd": "0.007980",
+  "unallocated_pct": "3.2",
+  "fallback_dimensions": [],
+  "fallback_usd": "0",
+  "by_source": {
+    "opencost": "0.251800"
+  },
+  "buckets": [
+    {
+      "key": "search",
+      "amount_usd": "0.24382",
+      "by_source": {
+        "opencost": "0.24382"
+      },
+      "row_count": 2
+    },
+    {
+      "key": "<unallocated>",
+      "amount_usd": "0.007980",
+      "by_source": {
+        "opencost": "0.007980"
+      },
+      "row_count": 28
+    }
+  ],
+  "provenance": {
+    "unalloc_version": "0.4.0",
+    "generated_at": "2026-12-09T18:52:29.912402+00:00",
+    "mode": "live",
+    "window": {
+      "start": "2026-12-08T18:52:29.912391+00:00",
+      "end": "2026-12-09T18:52:29.912391+00:00"
+    },
+    "aliases_sha256": "sha256:aff1d20297f1d53e10b60bd2f1457744eb412284b19adfe019b7c23db72b7d90",
+    "policy": {
+      "idle": {
+        "pool_label": "doks.digitalocean.com/node-pool",
+        "owners": {
+          "gpu-warm-search": "search"
+        }
+      }
+    },
+    "inputs": [
+      {
+        "source": "opencost",
+        "status": "loaded",
+        "sha256": "sha256:9e0f206d0f8423243cdb6ad0eb18bd36aaec6eff33e2e0b154f2135086e29248",
+        "bytes": 72141,
+        "rows": 30,
+        "detail": ""
+      }
+    ],
+    "result_sha256": "sha256:d5fe2bbccd519f2b0568c14a5c140e59b8339a63c19662bee233153f5dc61a72"
+  }
+}

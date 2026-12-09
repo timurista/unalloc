@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: Namespace
+metadata: {name: search}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: rerank, namespace: search, labels: {team: search}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: rerank}}
+  template:
+    metadata: {labels: {app: rerank, team: search}}
+    spec:
+      nodeSelector: {doks.digitalocean.com/node-pool: gpu-warm-search}
+      tolerations: [{key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}]
+      containers:
+      - name: hold
+        image: nvidia/cuda:12.4.1-base-ubuntu22.04
+        command: ["sh", "-c", "nvidia-smi -L; sleep infinity"]
+        resources:
+          requests: {cpu: 250m, memory: 512Mi}
+          limits: {nvidia.com/gpu: 1}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: batch}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: etl, namespace: batch}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: etl}}
+  template:
+    metadata: {labels: {app: etl}}
+    spec:
+      nodeSelector: {doks.digitalocean.com/node-pool: cpu-general}
+      containers:
+      - name: work
+        image: busybox:1.36
+        command: ["sh", "-c", "while true; do :; done"]
+        resources: {requests: {cpu: 500m, memory: 256Mi}}

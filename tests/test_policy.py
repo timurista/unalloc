@@ -188,39 +188,133 @@ def test_split_rule_needs_a_match():
 # --- idle by node pool -------------------------------------------------------------
 
 
-def test_idle_on_a_warm_pool_goes_to_the_pool_owner():
-    policy = policies.from_dict(
-        {"idle": {"pool_label": "karpenter.sh/nodepool", "owners": {"warm-a": "search"}}}
-    )
-    rows = [
-        _row("opencost", "n1/__idle__", "40", {"nodepool": "warm-a"}),
-        _row("opencost", "n2/__idle__", "10", {"nodepool": "general"}),
-        _row("opencost", "__idle__", "5", {"cluster": "c"}),
-    ]
-    applied = policies.apply(rows, policy, "team")
+IDLE = {"idle": {"pool_label": "karpenter.sh/nodepool", "owners": {"warm-a": "search"}}}
+
+
+def _pod(node, pool, amount="1", cluster="c"):
+    labels = {"cluster": cluster, "node": node, "karpenter_sh_nodepool": pool}
+    return _row("opencost", f"ns/app/{node}", amount, labels)
+
+
+def _idle(node, amount, cluster="c"):
+    labels = {"cluster": cluster, "node": node}
+    return _row("opencost", f"{cluster}/{node}/__idle__", amount, labels)
+
+
+def test_idle_pool_is_learned_from_pod_rows_on_the_same_node():
+    # OpenCost idle rows carry only cluster and node; node labels arrive,
+    # Prometheus-sanitized, on the pods that ran there.
+    rows = [_pod("n1", "warm-a"), _pod("n2", "general"), _idle("n1", "40"), _idle("n2", "10")]
+    applied = policies.apply(rows, policies.from_dict(IDLE), "team")
     amounts = {b.key: b.amount_usd for b in attribute(applied.rows, "team").buckets}
-    assert amounts == {"search": Decimal("40"), "<unallocated>": Decimal("15")}
+    assert amounts == {"search": Decimal("40"), "<unallocated>": Decimal("12")}
+    assert applied.idle.via_pods == 2
     assert applied.idle.unmapped_usd == Decimal("10")
-    assert applied.idle.unlabeled_usd == Decimal("5")
 
 
-def test_opencost_reads_node_labels_without_overriding_workload_labels():
+def test_idle_on_an_empty_node_or_cluster_wide_stays_unallocated():
+    rows = [_pod("n1", "warm-a"), _idle("n3", "7"), _row("opencost", "__idle__", "5", {})]
+    applied = policies.apply(rows, policies.from_dict(IDLE), "team")
+    assert applied.idle.assigned_usd == 0
+    assert applied.idle.unlabeled_usd == Decimal("12")
+
+
+def test_idle_pool_lookup_is_per_cluster():
+    rows = [_pod("n1", "warm-a", cluster="east"), _idle("n1", "9", cluster="west")]
+    applied = policies.apply(rows, policies.from_dict(IDLE), "team")
+    assert applied.idle.unlabeled_usd == Decimal("9")
+
+
+def test_node_with_conflicting_pool_labels_is_not_guessed():
+    rows = [_pod("n1", "warm-a"), _pod("n1", "other"), _idle("n1", "3")]
+    applied = policies.apply(rows, policies.from_dict(IDLE), "team")
+    assert applied.idle.unlabeled_usd == Decimal("3")
+
+
+def test_pool_label_also_matches_its_canonical_form():
+    rows = [
+        _row("opencost", "ns/app/n1", "1", {"cluster": "c", "node": "n1", "nodepool": "warm-a"}),
+        _idle("n1", "4"),
+    ]
+    applied = policies.apply(rows, policies.from_dict(IDLE), "team")
+    assert applied.idle.by_owner == {"search": Decimal("4")}
+
+
+def _assets(*nodes):
+    return {
+        "data": {
+            f"a/{name}": {
+                "type": "Node",
+                "properties": {"cluster": "c", "name": name},
+                "labels": {"karpenter_sh_nodepool": pool},
+                "totalCost": cost,
+            }
+            for name, pool, cost in nodes
+        }
+    }
+
+
+def _alloc(*rows):
+    data = {
+        name: {"name": name, "properties": props, "totalCost": cost}
+        for name, props, cost in rows
+    }
+    return {"data": [data]}
+
+
+def test_opencost_splits_the_cluster_idle_row_by_node_assets():
+    # What OpenCost 1.121.5 actually returns: one __idle__ row with only
+    # `cluster`, even with idleByNode=true. Node assets carry cost and labels.
+    payload = {
+        "allocation": _alloc(
+            ("ns/app/n1", {"cluster": "c", "node": "n1"}, 6.0),
+            ("ns/app/n2", {"cluster": "c", "node": "n2"}, 9.0),  # over its node cost
+            ("__idle__", {"cluster": "c"}, 10.0),
+        ),
+        "assets": _assets(("n1", "warm-a", 14.0), ("n2", "general", 8.0), ("n3", "warm-a", 2.0)),
+    }
+    rows = OpenCostSource().parse(payload)
+    idle = {r.labels["node"]: r for r in rows if "__idle__" in r.name}
+    # n1: 14 - 6 = 8, n2: floored at 0 (dropped), n3: empty node, 2 - 0 = 2.
+    amounts = {n: r.amount_usd for n, r in idle.items()}
+    assert amounts == {"n1": Decimal("8.0"), "n3": Decimal("2.0")}
+    assert idle["n3"].labels["karpenter_sh_nodepool"] == "warm-a"
+    assert sum(r.amount_usd for r in rows) == Decimal("25.0")
+    applied = policies.apply(rows, policies.from_dict(IDLE), "team")
+    assert applied.idle.by_owner == {"search": Decimal("10.0")}
+
+
+def test_opencost_keeps_the_idle_row_without_usable_assets():
+    payload = {
+        "allocation": _alloc(("__idle__", {"cluster": "c"}, 5.0)),
+        "assets": _assets(("n1", "warm-a", 0)),
+    }
+    (row,) = OpenCostSource().parse(payload)
+    assert row.name == "__idle__" and row.amount_usd == Decimal("5.0")
+
+
+def test_opencost_window_is_rfc3339():
+    # 1.121.5 answers 400 "illegal window" to bare dates on both endpoints.
+    from unalloc.sources.opencost import _window
+
+    start = datetime(2026, 12, 8, 19, 7, 13, tzinfo=UTC)
+    assert _window(start, MID) == "2026-12-08T19:07:13Z,2026-08-15T00:00:00Z"
+
+
+def test_opencost_idle_by_node_row_parses_to_cluster_and_node():
     payload = {
         "data": [
             {
-                "n1/__idle__": {
-                    "properties": {
-                        "labels": {"team": "workload"},
-                        "nodeLabels": {"karpenter.sh/nodepool": "warm", "team": "node"},
-                    },
+                "c/n1/__idle__": {
+                    "name": "c/n1/__idle__",
+                    "properties": {"cluster": "c", "node": "n1"},
                     "totalCost": 1,
                 }
             }
         ]
     }
     (row,) = OpenCostSource().parse(payload)
-    assert row.labels["nodepool"] == "warm"
-    assert row.labels["team"] == "workload"
+    assert row.labels == {"cluster": "c", "node": "n1"}
 
 
 # --- OpenCost aggregate ------------------------------------------------------------
@@ -251,10 +345,10 @@ def test_aggregate_follows_dimension_fallbacks_and_aliases():
 
 
 def test_live_fetch_sends_the_dimension_aggregate(monkeypatch):
-    seen: dict[str, str] = {}
+    seen: dict[str, dict[str, str]] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
-        seen.update(request.url.params)
+        seen[request.url.path] = dict(request.url.params)
         return httpx.Response(200, json={"data": []})
 
     real = httpx.Client
@@ -268,8 +362,15 @@ def test_live_fetch_sends_the_dimension_aggregate(monkeypatch):
         app, ["report", "-s", "opencost", "-D", "cost_center", "-f", "team", "-c", str(CONFIG)]
     )
     assert result.exit_code == 1  # no rows, but the query went out
-    assert seen["aggregate"] == "namespace,controller,label:cost_center,label:team,label:tenant"
-    assert seen["idleByNode"] == "true"
+    allocation = seen["/allocation"]
+    assert allocation["aggregate"] == (
+        "namespace,controller,label:cost_center,label:team,label:tenant,"
+        "node,label:karpenter_sh_nodepool"
+    )
+    assert allocation["idleByNode"] == "true"
+    assert "T" in allocation["window"] and allocation["window"].endswith("Z")
+    assert seen["/assets"]["filterTypes"] == "Node"
+    assert seen["/assets"]["window"] == allocation["window"]
 
 
 # --- the example, end to end ---------------------------------------------------------
